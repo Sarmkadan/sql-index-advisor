@@ -54,7 +54,7 @@ public class PredicateColumnScannerEdgeCasesTests
     public void ExtractsColumnsFromOrPredicates()
     {
         var cols = PredicateColumnScanner.Scan("(status = 'open' OR status = 'pending')").ToList();
-        Assert.Equal(new[] { "status", "status" }, cols);
+        Assert.Equal(new[] { "status" }, cols);
     }
 
     /// <summary>
@@ -315,6 +315,104 @@ public class PredicateColumnScannerEdgeCasesTests
 
     #endregion
 
+    #region Postgres type casts
+
+    /// <summary>
+    /// Verifies that a column wrapped in a cast before a comparison is returned, not the cast type name.
+    /// </summary>
+    [Fact]
+    public void ReturnsColumnForParenthesisedCastBeforeComparison()
+    {
+        var cols = PredicateColumnScanner.Scan("((status)::text = 'active'::text)").ToList();
+        Assert.Equal(new[] { "status" }, cols);
+    }
+
+    /// <summary>
+    /// Verifies that a parenthesised column with a date cast is returned as the column.
+    /// </summary>
+    [Fact]
+    public void ReturnsColumnForParenthesisedDateCastBeforeRangeOperator()
+    {
+        var cols = PredicateColumnScanner.Scan("((created_at)::date >= '2024-01-01'::date)").ToList();
+        Assert.Equal(new[] { "created_at" }, cols);
+    }
+
+    /// <summary>
+    /// Verifies that a bare column with a cast suffix is returned as the column.
+    /// </summary>
+    [Fact]
+    public void ReturnsColumnForBareCastBeforeComparison()
+    {
+        var cols = PredicateColumnScanner.Scan("(amount::bigint = 5)").ToList();
+        Assert.Equal(new[] { "amount" }, cols);
+    }
+
+    /// <summary>
+    /// Verifies that a multi-word cast type such as "character varying" is never returned as a column.
+    /// </summary>
+    [Fact]
+    public void NeverReturnsCharacterVaryingCastTypeAsColumn()
+    {
+        var cols = PredicateColumnScanner.Scan("((name)::character varying = 'x'::character varying)").ToList();
+        Assert.Equal(new[] { "name" }, cols);
+    }
+
+    /// <summary>
+    /// Verifies that a multi-word cast type such as "timestamp without time zone" is never returned as a column.
+    /// </summary>
+    [Fact]
+    public void NeverReturnsTimestampWithoutTimeZoneCastTypeAsColumn()
+    {
+        var cols = PredicateColumnScanner.Scan("((ts)::timestamp without time zone > '2024-01-01 00:00:00'::timestamp without time zone)").ToList();
+        Assert.Equal(new[] { "ts" }, cols);
+    }
+
+    /// <summary>
+    /// Verifies that a numeric cast type is never returned as a column.
+    /// </summary>
+    [Fact]
+    public void NeverReturnsNumericCastTypeAsColumn()
+    {
+        var cols = PredicateColumnScanner.Scan("((price)::numeric > 10)").ToList();
+        Assert.Equal(new[] { "price" }, cols);
+    }
+
+    /// <summary>
+    /// Verifies that cast-wrapped columns are quoted like plain columns when scanning Postgres text.
+    /// </summary>
+    [Fact]
+    public void QuotesCastWrappedColumnForPostgres()
+    {
+        var cols = PredicateColumnScanner.Scan("((status)::text = 'active'::text)", isPostgres: true).ToList();
+        Assert.Equal(new[] { "\"status\"" }, cols);
+    }
+
+    #endregion
+
+    #region Deduplication
+
+    /// <summary>
+    /// Verifies that a column referenced twice in an OR predicate is returned once.
+    /// </summary>
+    [Fact]
+    public void DeduplicatesColumnAppearingInOrPredicate()
+    {
+        var cols = PredicateColumnScanner.Scan("a = 1 OR a = 2").ToList();
+        Assert.Equal(new[] { "a" }, cols);
+    }
+
+    /// <summary>
+    /// Verifies that a column referenced twice is returned once for Postgres text.
+    /// </summary>
+    [Fact]
+    public void DeduplicatesColumnAppearingTwiceForPostgres()
+    {
+        var cols = PredicateColumnScanner.Scan("(status = 'open' OR status = 'pending')", isPostgres: true).ToList();
+        Assert.Equal(new[] { "\"status\"" }, cols);
+    }
+
+    #endregion
+
     #region Empty and null handling
 
     /// <summary>
@@ -372,7 +470,7 @@ public class PredicateColumnScannerEdgeCasesTests
     {
         var predicate = "(created_date > '2023-01-01'::date\n            AND status IN ('active', 'pending')\n            AND (category_id = 5 OR category_id = 10)\n            AND priority BETWEEN 1 AND 5)";
         var cols = PredicateColumnScanner.Scan(predicate).ToList();
-        Assert.Equal(new[] { "created_date", "status", "category_id", "category_id", "priority" }, cols);
+        Assert.Equal(new[] { "created_date", "status", "category_id", "priority" }, cols);
     }
 
     #endregion

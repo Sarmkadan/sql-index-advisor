@@ -9,8 +9,9 @@ namespace SqlIndexAdvisor.Core.Parsing;
 /// </summary>
 public static partial class PredicateColumnScanner
 {
-    // Matches identifier (optionally qualified) followed by comparison operator
-    [GeneratedRegex(@"(?:(?:""[^""]+""|\b[A-Za-z_][A-Za-z0-9_]*\b)\.)?(?:""([^""]+)""|(\b[A-Za-z_][A-Za-z0-9_]*\b))\s*(?:=|<>|!=|<=|>=|<|>|~|\bLIKE\b|\bILIKE\b|\bIS\s+NOT\b|\bIS\b|\bNOT\s+IN\b|\bIN\b|\bNOT\s+BETWEEN\b|\bBETWEEN\b)(?=[\s(']|$)",
+    // Matches identifier (optionally qualified and/or wrapped in parentheses before a cast) with optional
+    // ::type suffixes, followed by comparison operator. Cast types are consumed as part of the left operand.
+    [GeneratedRegex(@"(?:(?:""[^""]+""|\b[A-Za-z_][A-Za-z0-9_]*\b)\.)?(?:""([^""]+)""|(\b[A-Za-z_][A-Za-z0-9_]*\b))(?:\s*\)(?=\)*\s*::))*(?:\s*::\s*(?:(?:character|bit)\s+varying|(?:timestamp|time)(?:\s+(?:with|without)\s+time\s+zone)?|double\s+precision|[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)?)(?:\s*\(\s*\d+(?:\s*,\s*\d+)?\s*\))?(?:\s*\[\s*\d*\s*\])*)*\s*(?:=|<>|!=|<=|>=|<|>|~|\bLIKE\b|\bILIKE\b|\bIS\s+NOT\b|\bIS\b|\bNOT\s+IN\b|\bIN\b|\bNOT\s+BETWEEN\b|\bBETWEEN\b)(?=[\s(']|$)",
     RegexOptions.IgnoreCase)]
     private static partial Regex PredicateRegex();
 
@@ -99,8 +100,17 @@ public static partial class PredicateColumnScanner
             if (Noise.Contains(col))
                 continue;
 
+            // Skip a cast type name that is itself followed by a comparison, e.g. "'a'::text = col"
+            if (IsPrecededByCast(expression, colStart))
+                continue;
+
             // For postgres, wrap in quotes
             var result = isPostgres ? $"\"{col}\"" : col;
+
+            // Same column can appear in several predicates (e.g. OR); report it once
+            if (results.Contains(result))
+                continue;
+
             results.Add(result);
         }
 
@@ -146,6 +156,16 @@ public static partial class PredicateColumnScanner
         }
 
         return positions;
+    }
+
+    /// <summary>
+    /// Checks if the identifier starting at <paramref name="identStart"/> directly follows a <c>::</c> cast operator.
+    /// </summary>
+    private static bool IsPrecededByCast(string expression, int identStart)
+    {
+        var i = identStart - 1;
+        while (i >= 0 && char.IsWhiteSpace(expression[i])) i--;
+        return i >= 1 && expression[i] == ':' && expression[i - 1] == ':';
     }
 
     /// <summary>
