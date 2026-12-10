@@ -22,7 +22,10 @@ public static class DdlRenderer
     /// </summary>
     /// <param name="recommendation">The index recommendation to render as DDL.</param>
     /// <param name="dialect">The target SQL dialect (SQL Server or Postgres).</param>
-    /// <returns>A ready-to-run CREATE INDEX statement string.</returns>
+    /// <returns>
+    /// A ready-to-run CREATE INDEX statement string, or for <see cref="RecommendationKind.SchemaFix"/>
+    /// the same non-DDL comment that <see cref="IndexRecommendation.ToCreateStatement"/> returns.
+    /// </returns>
     /// <exception cref="ArgumentNullException">Thrown when recommendation is null.</exception>
     /// <exception cref="ArgumentNullException">Thrown when dialect is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when dialect is not a supported SQL dialect.</exception>
@@ -30,6 +33,11 @@ public static class DdlRenderer
     {
         ArgumentNullException.ThrowIfNull(recommendation);
         ArgumentNullException.ThrowIfNull(dialect);
+
+        if (recommendation.Kind == RecommendationKind.SchemaFix)
+        {
+            return recommendation.ToCreateStatement(dialect);
+        }
 
         return dialect switch
         {

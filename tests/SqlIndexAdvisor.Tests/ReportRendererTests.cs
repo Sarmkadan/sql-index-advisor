@@ -290,7 +290,7 @@ public class ReportRendererTests : IReportRendererTests
         Assert.Contains("confidence", output);
         Assert.Contains("High", output);
         Assert.Contains("createStatement", output);
-        Assert.Contains("CREATE INDEX IX_test_table_col1_col2 ON test_table (col1, col2) INCLUDE (col3, col4);", output);
+        Assert.Contains("CREATE INDEX ix_test_table_col1_col2 ON test_table (col1, col2) INCLUDE (col3, col4);", output);
         Assert.Contains("reasons", output);
         Assert.Contains("Reason 1", output);
         Assert.Contains("Reason 2", output);
@@ -452,5 +452,47 @@ public class ReportRendererTests : IReportRendererTests
         var output = ReportRenderer.RenderText(plan, recs);
         Assert.Contains(ImpactDisclaimerHeuristic, output);
         Assert.Contains(ImpactDisclaimerValidation, output);
+    }
+
+    /// <summary>
+    /// Verifies that a SchemaFix recommendation, which suggests no index, produces no CREATE INDEX
+    /// text in text, CSV, or HTML output and instead names the affected table and column in a comment.
+    /// </summary>
+    [Theory]
+    [InlineData(PlanDialect.SqlServer)]
+    [InlineData(PlanDialect.Postgres)]
+    public void Render_SchemaFixRecommendation_DoesNotEmitCreateIndex(PlanDialect dialect)
+    {
+        var plan = new ExecutionPlan
+        {
+            Dialect = dialect,
+            EstimatedTotalCost = DefaultCost,
+            Nodes = { new PlanNode { Operator = DefaultOperator, TableName = "dbo.Products" } }
+        };
+
+        var recs = new List<IndexRecommendation>
+        {
+            new IndexRecommendation
+            {
+                Table = "dbo.Products",
+                KeyColumns = new() { "ProductCode" },
+                EstimatedImpactPercent = 45.7,
+                Confidence = Confidence.Medium,
+                Kind = RecommendationKind.SchemaFix,
+                Reasons = { "Query contains implicit conversion(s) on column(s): ProductCode" }
+            }
+        };
+
+        var text = ReportRenderer.RenderText(plan, recs);
+        var csv = CsvReportRenderer.RenderCsv(plan, recs);
+        var html = HtmlReportRenderer.RenderHtml(plan, recs);
+
+        Assert.DoesNotContain("CREATE INDEX", text);
+        Assert.DoesNotContain("CREATE INDEX", csv);
+        Assert.DoesNotContain("CREATE INDEX", html);
+
+        Assert.Contains("-- No index created: fix the implicit conversion on dbo.Products (ProductCode)", text);
+        Assert.Contains("-- No index created", csv);
+        Assert.Contains("-- No index created", html);
     }
 }

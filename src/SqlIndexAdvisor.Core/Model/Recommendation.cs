@@ -114,12 +114,26 @@ public sealed class IndexRecommendation : IIndexRecommendation
     /// <summary>
     /// Generates a dialect-specific CREATE INDEX statement from this recommendation.
     /// </summary>
-    /// <param name="dialect">The target SQL dialect (SQL Server or Postgres).</param>
-    /// <returns>A ready-to-run CREATE INDEX statement string with proper dialect-specific syntax and options.</returns>
+    /// <param name="dialect">The target SQL dialect (SQL Server or Postgres). Postgres index names are lowercased.</param>
+    /// <returns>
+    /// A CREATE INDEX statement for <see cref="RecommendationKind.CreateIndex"/>. For
+    /// <see cref="RecommendationKind.SchemaFix"/> no index is suggested, so a single SQL comment
+    /// naming the table and columns is returned instead; it is safe to run but creates nothing.
+    /// </returns>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when an unsupported dialect is provided.</exception>
     public string ToCreateStatement(PlanDialect dialect)
     {
+        if (Kind == RecommendationKind.SchemaFix)
+        {
+            return $"-- No index created: fix the implicit conversion on {Table} ({string.Join(", ", KeyColumns)}) in the query or column type.";
+        }
+
         var name = SuggestedName();
+        if (dialect == PlanDialect.Postgres)
+        {
+            name = name.ToLowerInvariant();
+        }
+
         var keys = string.Join(", ", KeyColumns);
         var sb = new StringBuilder();
         sb.Append($"CREATE INDEX {name} ON {Table} ({keys})");

@@ -210,7 +210,7 @@ public class IndexRecommendationTests : IIndexRecommendationTests
         var createStatement = recommendation.ToCreateStatement(dialect);
 
         // Assert
-        Assert.Equal("CREATE INDEX IX_Products_ProductId ON dbo.Products (ProductId);", createStatement);
+        Assert.Equal("CREATE INDEX ix_products_productid ON dbo.Products (ProductId);", createStatement);
     }
 
     /// <summary>
@@ -317,7 +317,7 @@ public class IndexRecommendationTests : IIndexRecommendationTests
         var createStatement = recommendation.ToCreateStatement(dialect);
 
         // Assert
-        Assert.Equal("CREATE INDEX IX_Transactions_TransactionId_AccountId_TransactionDate ON dbo.Transactions (TransactionId, AccountId, TransactionDate) INCLUDE (Amount, Status);", createStatement);
+        Assert.Equal("CREATE INDEX ix_transactions_transactionid_accountid_transactiondate ON dbo.Transactions (TransactionId, AccountId, TransactionDate) INCLUDE (Amount, Status);", createStatement);
     }
 
     /// <summary>
