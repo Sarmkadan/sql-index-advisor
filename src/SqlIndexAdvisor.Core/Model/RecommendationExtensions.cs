@@ -48,37 +48,21 @@ namespace SqlIndexAdvisor.Core.Model
         }
 
         /// <summary>
-        /// Returns a markdown badge string representing the recommendation's severity.
-        /// If the recommendation does not expose a <c>Severity</c> property, a generic "Info"
-        /// badge is returned.
+        /// Returns a markdown badge for the recommendation's <see cref="IndexRecommendation.Confidence"/>:
+        /// "🔴 High", "🟠 Medium" or "🟢 Low".
         /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException">Thrown when <c>Confidence</c> holds a value outside the <see cref="Confidence"/> enum.</exception>
         public static string GetSeverityBadge(this IndexRecommendation recommendation)
         {
             if (recommendation == null) throw new ArgumentNullException(nameof(recommendation));
 
-            // The concrete type may expose a Severity property (e.g., enum or string).
-            // We use dynamic to avoid a hard compile‑time dependency.
-            try
+            return recommendation.Confidence switch
             {
-                dynamic dyn = recommendation;
-                // Attempt to read a property named "Severity". If it does not exist,
-                // a RuntimeBinderException will be thrown and we fall back to the default.
-                string? severity = null;
-
-                // If the property is an enum, convert it to its name.
-                var raw = dyn.Severity;
-                if (raw != null)
-                {
-                    severity = raw is string s ? s : raw.ToString();
-                }
-
-                return BadgeFor(severity);
-            }
-            catch
-            {
-                // No Severity property – use the default badge.
-                return BadgeFor(null);
-            }
+                Confidence.High   => "🔴 High",
+                Confidence.Medium => "🟠 Medium",
+                Confidence.Low    => "🟢 Low",
+                _ => throw new ArgumentOutOfRangeException(nameof(recommendation), recommendation.Confidence, "Unknown confidence level.")
+            };
         }
 
         /// <summary>
@@ -96,16 +80,5 @@ namespace SqlIndexAdvisor.Core.Model
             return $"{bare}({keys})";
         }
 
-        private static string BadgeFor(string? severity)
-        {
-            return severity?.ToLowerInvariant() switch
-            {
-                "critical" => "🛑 Critical",
-                "high"     => "🔴 High",
-                "medium"   => "🟠 Medium",
-                "low"      => "🟢 Low",
-                _          => "ℹ️ Info"
-            };
-        }
     }
 }
