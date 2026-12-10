@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using SqlIndexAdvisor.Core.Engine;
 using SqlIndexAdvisor.Core.Model;
 
@@ -91,6 +92,7 @@ public sealed class MissingJoinIndexRule : PlanNodeVisitorBase
             Reasons =
             [
                 string.Format(
+                    CultureInfo.InvariantCulture,
                     MissingJoinIndexRuleConstants.ReasonFormat,
                     node.TableName,
                     string.Join(", ", node.PredicateColumns),

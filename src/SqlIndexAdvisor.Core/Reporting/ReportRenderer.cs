@@ -32,7 +32,7 @@ public static class ReportRenderer
 
         var sb = new StringBuilder();
         sb.AppendLine($"Dialect : {plan.Dialect}");
-        sb.AppendLine($"Statement cost: {plan.EstimatedTotalCost:0.###}");
+        sb.AppendLine($"Statement cost: {plan.EstimatedTotalCost.ToString("0.###", CultureInfo.InvariantCulture)}");
         sb.AppendLine($"Operators : {plan.Nodes.Count}");
         sb.AppendLine();
 
@@ -47,7 +47,7 @@ public static class ReportRenderer
         var i = 1;
         foreach (var r in recs)
         {
-            sb.AppendLine($"[{i}] {r.Confidence} confidence | ~{r.EstimatedImpactPercent:0.#}% estimated impact");
+            sb.AppendLine($"[{i}] {r.Confidence} confidence | ~{r.EstimatedImpactPercent.ToString("0.#", CultureInfo.InvariantCulture)}% estimated impact");
             sb.AppendLine($" {r.ToCreateStatement(plan.Dialect)}");
             foreach (var reason in r.Reasons)
             {

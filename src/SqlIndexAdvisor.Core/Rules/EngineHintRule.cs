@@ -1,3 +1,4 @@
+using System.Globalization;
 using SqlIndexAdvisor.Core.Model;
 
 namespace SqlIndexAdvisor.Core.Rules;
@@ -59,7 +60,7 @@ public sealed class EngineHintRule : PlanNodeVisitorBase
                 Confidence = Confidence.High,
                 Rule = Name,
                 Reasons = {
-                    string.Format(EngineHintRuleConstants.ImpactReasonFormat, hint.ImpactPercent)
+                    string.Format(CultureInfo.InvariantCulture, EngineHintRuleConstants.ImpactReasonFormat, hint.ImpactPercent)
                 }
             });
         }

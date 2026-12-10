@@ -1,5 +1,6 @@
 using SqlIndexAdvisor.Core.Model;
 using System;
+using System.Globalization;
 
 namespace SqlIndexAdvisor.Core.Rules;
 
@@ -122,7 +123,7 @@ public sealed class ExpensiveSortRule : PlanNodeVisitorBase
             Confidence = confidence,
             Reasons = new List<string>
             {
-                $"Sort operation ({node.Operator}) on {tableName} is ~{node.RelativeCost * PercentScale:0}% of statement cost. " +
+                $"Sort operation ({node.Operator}) on {tableName} is ~{(node.RelativeCost * PercentScale).ToString("0", CultureInfo.InvariantCulture)}% of statement cost. " +
                 $"Creating an index on ({string.Join(", ", sortColumns)}) can eliminate or reduce this expensive sort."
             }
         };

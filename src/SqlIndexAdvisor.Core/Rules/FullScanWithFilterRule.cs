@@ -1,3 +1,4 @@
+using System.Globalization;
 using SqlIndexAdvisor.Core.Engine;
 using SqlIndexAdvisor.Core.Model;
 
@@ -84,7 +85,7 @@ protected override IEnumerable<IndexRecommendation> VisitCore(PlanNode node)
             Rule = Name,
             Reasons = [
                 $"{node.Operator} on {node.TableName} carries a filter on " +
-                $"({string.Join(", ", node.PredicateColumns)}) and is ~{node.RelativeCost * FullScanWithFilterRuleConstants.PercentScale:0}% of statement cost.",
+                $"({string.Join(", ", node.PredicateColumns)}) and is ~{(node.RelativeCost * FullScanWithFilterRuleConstants.PercentScale).ToString("0", CultureInfo.InvariantCulture)}% of statement cost.",
                 .. rows.Describe(_options)
             ]
         };

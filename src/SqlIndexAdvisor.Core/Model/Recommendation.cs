@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using SqlIndexAdvisor.Core.Model;
 
@@ -164,7 +165,7 @@ public sealed class IndexRecommendation : IIndexRecommendation
             recommendationPart = $"SCHEMA FIX for {Table}";
         }
 
-        return $"{recommendationPart} - Impact: {EstimatedImpactPercent}%, Confidence: {Confidence}";
+        return $"{recommendationPart} - Impact: {EstimatedImpactPercent.ToString(CultureInfo.InvariantCulture)}%, Confidence: {Confidence}";
     }
 
     private static string Sanitize(string raw) =>

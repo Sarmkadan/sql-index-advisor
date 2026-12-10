@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text;
 using SqlIndexAdvisor.Core.Model;
@@ -95,7 +96,7 @@ public static class HtmlReportRenderer
             sb.AppendLine($"<h2>Statement {report.Index}</h2>");
         sb.AppendLine("<div class=\"summary\">");
         sb.AppendLine($"<p><strong>Dialect:</strong> {plan.Dialect}</p>");
-        sb.AppendLine($"<p><strong>Statement cost:</strong> {plan.EstimatedTotalCost:0.###}</p>");
+        sb.AppendLine($"<p><strong>Statement cost:</strong> {plan.EstimatedTotalCost.ToString("0.###", CultureInfo.InvariantCulture)}</p>");
         sb.AppendLine($"<p><strong>Operators:</strong> {plan.Nodes.Count}</p>");
         sb.AppendLine("</div>");
 
@@ -127,7 +128,7 @@ public static class HtmlReportRenderer
             sb.AppendLine($"<tr class=\"{cssClass}\">");
             sb.AppendLine($"<td>{i}</td>");
             sb.AppendLine($"<td>{confidenceStr}</td>");
-            sb.AppendLine($"<td>{r.EstimatedImpactPercent:0.#}%</td>");
+            sb.AppendLine($"<td>{r.EstimatedImpactPercent.ToString("0.#", CultureInfo.InvariantCulture)}%</td>");
             sb.AppendLine($"<td><code>{System.Net.WebUtility.HtmlEncode(r.ToCreateStatement(plan.Dialect))}</code></td>");
             sb.AppendLine("<td><ul class=\"reasons\">");
             foreach (var reason in r.Reasons)
