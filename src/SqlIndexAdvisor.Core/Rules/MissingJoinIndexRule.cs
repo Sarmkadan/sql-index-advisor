@@ -71,6 +71,7 @@ public sealed class MissingJoinIndexRule : PlanNodeVisitorBase
             .Where(c => !node.PredicateColumns.Contains(c))
             .ToList();
 
+        var join = GetJoinNode(node.Parent)!;
         var rows = ScanRowStats.From(node);
         var baseline = node.RelativeCost switch
         {
@@ -93,7 +94,7 @@ public sealed class MissingJoinIndexRule : PlanNodeVisitorBase
                     MissingJoinIndexRuleConstants.ReasonFormat,
                     node.TableName,
                     string.Join(", ", node.PredicateColumns),
-                    node.Parent!.Operator,
+                    join.Operator,
                     node.RelativeCost * MissingJoinIndexRuleConstants.PercentScale),
                 .. rows.Describe(_options)
             ]
@@ -101,18 +102,37 @@ public sealed class MissingJoinIndexRule : PlanNodeVisitorBase
     }
 
     /// <summary>
-    /// Determines whether the specified parent node represents a join operation (nested loops, hash match, or merge join).
+    /// Determines whether the specified parent node represents a join operation, either directly or through a
+    /// Postgres "Hash" node under a "Hash Join".
     /// </summary>
     /// <param name="parent">The parent plan node to evaluate.</param>
     /// <returns>True if the parent node represents a join operation; otherwise, false.</returns>
-    private static bool IsJoinParent(PlanNode? parent)
+    private static bool IsJoinParent(PlanNode? parent) => GetJoinNode(parent) is not null;
+
+    /// <summary>
+    /// Resolves the join operator that a scan's parent belongs to. For a Postgres "Hash" node this is its parent,
+    /// which must be a "Hash Join"; for any other node it is the node itself when it is a join.
+    /// </summary>
+    /// <param name="parent">The parent plan node of a scan, or <see langword="null"/> for a root scan.</param>
+    /// <returns>The join node, or <see langword="null"/> when the scan is not under a join.</returns>
+    private static PlanNode? GetJoinNode(PlanNode? parent)
     {
         if (parent == null)
-            return false;
+            return null;
 
-        var parentOp = parent.Operator;
-        return parentOp.Contains(MissingJoinIndexRuleConstants.NestedLoopsOperator, StringComparison.OrdinalIgnoreCase) ||
-               parentOp.Contains(MissingJoinIndexRuleConstants.HashMatchOperator, StringComparison.OrdinalIgnoreCase) ||
-               parentOp.Contains(MissingJoinIndexRuleConstants.MergeJoinOperator, StringComparison.OrdinalIgnoreCase);
+        if (parent.Operator.Equals(MissingJoinIndexRuleConstants.PostgresHashOperator, StringComparison.OrdinalIgnoreCase))
+            return parent.Parent is { } grandParent && IsHashJoinOperator(grandParent.Operator) ? grandParent : null;
+
+        return IsJoinOperator(parent.Operator) ? parent : null;
     }
+
+    private static bool IsJoinOperator(string operatorName) =>
+        operatorName.Contains(MissingJoinIndexRuleConstants.NestedLoopsOperator, StringComparison.OrdinalIgnoreCase) ||
+        operatorName.Contains(MissingJoinIndexRuleConstants.HashMatchOperator, StringComparison.OrdinalIgnoreCase) ||
+        operatorName.Contains(MissingJoinIndexRuleConstants.MergeJoinOperator, StringComparison.OrdinalIgnoreCase) ||
+        operatorName.Contains(MissingJoinIndexRuleConstants.PostgresNestedLoopOperator, StringComparison.OrdinalIgnoreCase) ||
+        IsHashJoinOperator(operatorName);
+
+    private static bool IsHashJoinOperator(string operatorName) =>
+        operatorName.Contains(MissingJoinIndexRuleConstants.PostgresHashJoinOperator, StringComparison.OrdinalIgnoreCase);
 }

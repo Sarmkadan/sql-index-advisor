@@ -10,6 +10,13 @@ internal static class MissingJoinIndexRuleConstants
     public const string HashMatchOperator = "Hash Match";
     public const string MergeJoinOperator = "Merge Join";
 
+    // Postgres join operator names, as stored in PlanNode.Operator (the raw "Node Type").
+    public const string PostgresNestedLoopOperator = "Nested Loop";
+    public const string PostgresHashJoinOperator = "Hash Join";
+
+    // Postgres builds a hash join's hash table under a "Hash" node, so the join is one level above it.
+    public const string PostgresHashOperator = "Hash";
+
     // Minimum share of statement cost for a join's full scan to be worth an index.
     public const double MinRelativeCost = 0.10;
 

@@ -28,6 +28,7 @@ public static class DefaultRules
             new EngineHintRule(),
             new FullScanWithFilterRule(options),
             new ImplicitConversionRule(),
+            new MissingJoinIndexRule(options),
         };
     }
 }
