@@ -3,6 +3,7 @@ using System.IO;
 using System.Security;
 using System.Text;
 using SqlIndexAdvisor.Core.Model;
+using SqlIndexAdvisor.Core.Parsing;
 
 namespace SqlIndexAdvisor.Core.ArgsParsing;
 
@@ -384,6 +385,7 @@ public static class ArgsParser
     /// <exception cref="ArgumentNullException">When <paramref name="path"/> is null.</exception>
     /// <exception cref="ArgumentException">When <paramref name="path"/> is empty.</exception>
     /// <exception cref="FileNotFoundException">When the file does not exist and <paramref name="path"/> is not <c>-</c>.</exception>
+    /// <exception cref="PlanInputTooLargeException">When the file or stdin exceeds <c>PlanInputConstants.MaxInputSizeBytes</c>.</exception>
     /// <exception cref="IOException">When the file cannot be read.</exception>
     public static string ReadFileWithEncoding(string path)
     {
@@ -392,14 +394,48 @@ public static class ArgsParser
             throw new ArgumentException("Path cannot be empty.", nameof(path));
 
         if (path == ArgsParserConstants.StdinPath)
-            return Console.In.ReadToEnd();
+            return ReadStdinWithLimit();
 
         if (!File.Exists(path))
             throw new FileNotFoundException($"plan file not found: {path}");
 
+        var fileLength = new FileInfo(path).Length;
+        if (fileLength > PlanInputConstants.MaxInputSizeBytes)
+            throw new PlanInputTooLargeException(
+                $"plan file size of {fileLength} bytes exceeds the allowed limit of {PlanInputConstants.MaxInputSizeBytes} bytes.");
+
         using var fileStream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 4096, FileOptions.SequentialScan);
         using var fileReader = new StreamReader(fileStream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, bufferSize: 4096);
         return fileReader.ReadToEnd();
+    }
+
+    /// <summary>
+    /// Reads stdin in chunks, failing as soon as the UTF-8 size of the text read so far exceeds the limit.
+    /// </summary>
+    /// <returns>The full stdin text when it fits within the limit.</returns>
+    /// <exception cref="PlanInputTooLargeException">When stdin exceeds <c>PlanInputConstants.MaxInputSizeBytes</c>.</exception>
+    private static string ReadStdinWithLimit()
+    {
+        const int chunkLength = 4096;
+        var chunk = new char[chunkLength];
+        var text = new StringBuilder();
+        long totalBytes = 0;
+
+        // Console.In is shared process state, so it is read but never disposed.
+        int read;
+        while ((read = Console.In.Read(chunk, 0, chunkLength)) > 0)
+        {
+            // Counted per chunk: a surrogate pair split across two chunks is counted as two replacement
+            // characters, which can only overstate the size by a few bytes near the limit.
+            totalBytes += Encoding.UTF8.GetByteCount(chunk.AsSpan(0, read));
+            if (totalBytes > PlanInputConstants.MaxInputSizeBytes)
+                throw new PlanInputTooLargeException(
+                    $"stdin input exceeds the allowed limit of {PlanInputConstants.MaxInputSizeBytes} bytes.");
+
+            text.Append(chunk, 0, read);
+        }
+
+        return text.ToString();
     }
 
     /// <summary>

@@ -517,6 +517,52 @@ public class ArgsParserTests
     }
 
     /// <summary>
+    /// Tests that a plan file larger than the input limit is rejected before it is read.
+    /// </summary>
+    [Fact]
+    public void ReadFileWithEncoding_OversizedFile_ThrowsPlanInputTooLargeException()
+    {
+        // Arrange
+        var tempFile = Path.GetTempFileName();
+        try
+        {
+            using (var stream = File.Open(tempFile, FileMode.Open, FileAccess.Write))
+            {
+                stream.SetLength(ArgsParserTestsConstants.MaxInputSizeBytes + 1);
+            }
+
+            // Act & Assert
+            Assert.Throws<PlanInputTooLargeException>(() => ArgsParser.ReadFileWithEncoding(tempFile));
+        }
+        finally
+        {
+            if (File.Exists(tempFile))
+                File.Delete(tempFile);
+        }
+    }
+
+    /// <summary>
+    /// Tests that stdin larger than the input limit is rejected with <see cref="PlanInputTooLargeException"/>.
+    /// </summary>
+    [Fact]
+    public void ReadFileWithEncoding_OversizedStdin_ThrowsPlanInputTooLargeException()
+    {
+        // Arrange
+        var stdinBackup = Console.In;
+        try
+        {
+            Console.SetIn(new StringReader(new string('a', (int)ArgsParserTestsConstants.MaxInputSizeBytes + 1)));
+
+            // Act & Assert
+            Assert.Throws<PlanInputTooLargeException>(() => ArgsParser.ReadFileWithEncoding(ArgsParserTestsConstants.DashPath));
+        }
+        finally
+        {
+            Console.SetIn(stdinBackup);
+        }
+    }
+
+    /// <summary>
     /// Tests that reading a file with UTF-8 BOM returns the correct content.
     /// </summary>
     [Fact]

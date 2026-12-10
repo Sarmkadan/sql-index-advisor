@@ -19,7 +19,6 @@ public sealed class PostgresJsonPlanParser : IPlanParser
     // Limits to protect against untrusted input that could otherwise cause
     // excessive memory usage or stack overflow.
     // --------------------------------------------------------------------
-    private const int MaxFileSizeBytes = 10 * 1024 * 1024; // 10 MiB
     private const int MaxNestingDepth = 1_000; // reasonable depth for a plan
 
     /// <summary>
@@ -73,9 +72,9 @@ public sealed class PostgresJsonPlanParser : IPlanParser
             throw new ArgumentException("The string cannot be empty.", nameof(content));
 
         var contentSizeBytes = Encoding.UTF8.GetByteCount(content);
-        if (contentSizeBytes > MaxFileSizeBytes)
+        if (contentSizeBytes > PlanInputConstants.MaxInputSizeBytes)
             throw new PlanParseException(
-                $"Plan file size of {contentSizeBytes} bytes exceeds the allowed limit of {MaxFileSizeBytes} bytes.");
+                $"Plan file size of {contentSizeBytes} bytes exceeds the allowed limit of {PlanInputConstants.MaxInputSizeBytes} bytes.");
 
         JsonDocument doc;
         try

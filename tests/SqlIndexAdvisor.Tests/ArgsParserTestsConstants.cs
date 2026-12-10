@@ -42,6 +42,11 @@ internal static class ArgsParserTestsConstants
     /// Input paths and file names.
     /// </summary>
     public const string DashPath = "-";
+
+    /// <summary>
+    /// Mirrors the 10 MiB input limit enforced by the Core reader; the tests write one byte past it.
+    /// </summary>
+    public const long MaxInputSizeBytes = 10 * 1024 * 1024;
     public const string TestFileName = "test.xml";
     public const string DotSlashTestFilePath = "./test.xml";
     public const string ParentTraversalPath = "../test.xml";
