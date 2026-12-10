@@ -470,4 +470,126 @@ public class RecommendationMergerConflictTests
         Assert.Equal(72.3, result.EstimatedImpactPercent);
         Assert.Equal("engine-hint", result.Rule);
     }
+
+    [Fact]
+    public void Merge_MergedSchemaFixes_PreservesKind()
+    {
+        // Arrange: Two SchemaFix recommendations for the same table with a prefix relationship.
+        // The merged result must remain a SchemaFix, not silently fall back to CreateIndex.
+        var recommendations = new List<IndexRecommendation>
+        {
+            new IndexRecommendation
+            {
+                Table = "Orders",
+                KeyColumns = new List<string> { "Status" },
+                IncludeColumns = new List<string>(),
+                EstimatedImpactPercent = 5.0,
+                Confidence = Confidence.Low,
+                Kind = RecommendationKind.SchemaFix,
+                Rule = "ImplicitConversionRule",
+                Reasons = new List<string> { "ImplicitConversionRule: Status" }
+            },
+            new IndexRecommendation
+            {
+                Table = "Orders",
+                KeyColumns = new List<string> { "Status", "Region" },
+                IncludeColumns = new List<string>(),
+                EstimatedImpactPercent = 8.0,
+                Confidence = Confidence.Medium,
+                Kind = RecommendationKind.SchemaFix,
+                Rule = "ImplicitConversionRule",
+                Reasons = new List<string> { "ImplicitConversionRule: Status, Region" }
+            }
+        };
+
+        // Act
+        var merged = RecommendationMerger.Merge(recommendations);
+
+        // Assert
+        var result = Assert.Single(merged);
+        Assert.Equal(RecommendationKind.SchemaFix, result.Kind);
+    }
+
+    [Fact]
+    public void Merge_EngineHintNarrowerThanHeuristic_KeepsHeuristicExtraKeyColumnsAsIncludes()
+    {
+        // Arrange: The optimizer hint has two key columns; the heuristic has those plus StoreId.
+        // The optimizer hint is kept as the key shape, and StoreId must not be lost.
+        var recommendations = new List<IndexRecommendation>
+        {
+            new IndexRecommendation
+            {
+                Table = "Orders",
+                KeyColumns = new List<string> { "CustomerId", "OrderDate" },
+                IncludeColumns = new List<string> { "TotalAmount" },
+                EstimatedImpactPercent = 50.0,
+                Confidence = Confidence.Medium,
+                Rule = "engine-hint",
+                Reasons = new List<string> { "EngineHintRule" }
+            },
+            new IndexRecommendation
+            {
+                Table = "Orders",
+                KeyColumns = new List<string> { "CustomerId", "OrderDate", "StoreId" },
+                IncludeColumns = new List<string> { "Status" },
+                EstimatedImpactPercent = 45.0,
+                Confidence = Confidence.High,
+                Rule = "KeyLookupRule",
+                Reasons = new List<string> { "KeyLookupRule" }
+            }
+        };
+
+        // Act
+        var merged = RecommendationMerger.Merge(recommendations);
+
+        // Assert
+        var result = Assert.Single(merged);
+        Assert.Equal("engine-hint", result.Rule);
+        Assert.Equal(new[] { "CustomerId", "OrderDate" }, result.KeyColumns);
+        Assert.Contains("StoreId", result.IncludeColumns);
+        Assert.Contains("TotalAmount", result.IncludeColumns);
+        Assert.Contains("Status", result.IncludeColumns);
+        Assert.DoesNotContain("CustomerId", result.IncludeColumns);
+        Assert.DoesNotContain("OrderDate", result.IncludeColumns);
+    }
+
+    [Fact]
+    public void Merge_SchemaFixOnTableA_DoesNotSuppressIndexOnTableB()
+    {
+        // Arrange: A SchemaFix flags Id on Orders. A CreateIndex on Customers also uses an Id column.
+        // The Customers index is unrelated and must be kept.
+        var recommendations = new List<IndexRecommendation>
+        {
+            new IndexRecommendation
+            {
+                Table = "Orders",
+                KeyColumns = new List<string> { "Id" },
+                IncludeColumns = new List<string>(),
+                EstimatedImpactPercent = 5.0,
+                Confidence = Confidence.Low,
+                Kind = RecommendationKind.SchemaFix,
+                Rule = "ImplicitConversionRule",
+                Reasons = new List<string> { "ImplicitConversionRule: Orders.Id" }
+            },
+            new IndexRecommendation
+            {
+                Table = "Customers",
+                KeyColumns = new List<string> { "Id" },
+                IncludeColumns = new List<string>(),
+                EstimatedImpactPercent = 40.0,
+                Confidence = Confidence.High,
+                Kind = RecommendationKind.CreateIndex,
+                Rule = "KeyLookupRule",
+                Reasons = new List<string> { "KeyLookupRule" }
+            }
+        };
+
+        // Act
+        var merged = RecommendationMerger.Merge(recommendations);
+
+        // Assert: Both survive; the CreateIndex on Customers is not suppressed by the Orders SchemaFix
+        Assert.Equal(2, merged.Count);
+        Assert.Contains(merged, r => r.Table == "Customers" && r.Kind == RecommendationKind.CreateIndex);
+        Assert.Contains(merged, r => r.Table == "Orders" && r.Kind == RecommendationKind.SchemaFix);
+    }
 }

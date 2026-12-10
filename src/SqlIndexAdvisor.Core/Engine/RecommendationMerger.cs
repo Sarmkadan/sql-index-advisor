@@ -19,23 +19,29 @@ public static class RecommendationMerger
     {
         ArgumentNullException.ThrowIfNull(recommendations);
 
-        // First, collect all columns that have implicit conversions from SchemaFix recommendations
-        var implicitConversionColumns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        // First, collect the columns that have implicit conversions from SchemaFix recommendations, per table
+        var implicitConversionColumns = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
         foreach (var rec in recommendations)
         {
             if (rec.Kind == RecommendationKind.SchemaFix)
             {
+                if (!implicitConversionColumns.TryGetValue(rec.Table, out var columns))
+                {
+                    columns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    implicitConversionColumns[rec.Table] = columns;
+                }
+
                 foreach (var column in rec.KeyColumns)
                 {
-                    implicitConversionColumns.Add(column);
+                    columns.Add(column);
                 }
             }
         }
 
-        // Filter out index recommendations that include columns with implicit conversions
+        // Filter out index recommendations that include columns with implicit conversions on their own table
         var filteredRecommendations = recommendations
             .Where(rec => rec.Kind == RecommendationKind.SchemaFix ||
-                          !rec.KeyColumns.Any(col => implicitConversionColumns.Contains(col)))
+                          !IsAffectedByImplicitConversion(rec, implicitConversionColumns))
             .ToList();
 
         var kept = new List<IndexRecommendation>();
@@ -70,12 +76,6 @@ public static class RecommendationMerger
         // Keep the one with more key columns (wider covers the narrower).
         var winner = candidate.KeyColumns.Count >= existing.KeyColumns.Count ? candidate : existing;
         var loser = ReferenceEquals(winner, candidate) ? existing : candidate;
-
-        var includes = winner.IncludeColumns
-            .Concat(loser.IncludeColumns)
-            .Where(c => !winner.KeyColumns.Contains(c, StringComparer.OrdinalIgnoreCase))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
 
         var reasons = winner.Reasons
             .Concat(loser.Reasons)
@@ -115,6 +115,15 @@ public static class RecommendationMerger
             reasons.Add("Impact estimate is heuristic, not optimizer-reported.");
         }
 
+        // Includes are computed after the swap so the final key set is the one being kept. Key columns of the
+        // loser that the winner does not have (the wider side when an optimizer hint was narrower) become includes.
+        var includes = winner.IncludeColumns
+            .Concat(loser.IncludeColumns)
+            .Concat(loser.KeyColumns)
+            .Where(c => !winner.KeyColumns.Contains(c, StringComparer.OrdinalIgnoreCase))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
         // Use the winner's impact (which may have been swapped to be the optimizer hint)
         var impact = winner.EstimatedImpactPercent;
 
@@ -124,10 +133,32 @@ public static class RecommendationMerger
             KeyColumns = winner.KeyColumns,
             IncludeColumns = includes,
             EstimatedImpactPercent = impact,
+            SourceNodeCost = winner.SourceNodeCost,
             Confidence = (Confidence)Math.Max((int)winner.Confidence, (int)loser.Confidence),
             Rule = winner.Rule ?? loser.Rule,
+            Kind = winner.Kind,
+            ExistingIndexName = winner.ExistingIndexName ?? loser.ExistingIndexName,
             Reasons = reasons
         };
+    }
+
+    /// <summary>
+    /// Determines whether a recommendation's key columns include a column that has an implicit conversion
+    /// on the same table.
+    /// </summary>
+    /// <param name="recommendation">The recommendation to check.</param>
+    /// <param name="implicitConversionColumns">Implicit-conversion columns keyed by table name (case-insensitive).</param>
+    /// <returns>True if any key column is flagged for its own table; otherwise false.</returns>
+    private static bool IsAffectedByImplicitConversion(
+        IndexRecommendation recommendation,
+        Dictionary<string, HashSet<string>> implicitConversionColumns)
+    {
+        if (!implicitConversionColumns.TryGetValue(recommendation.Table, out var flagged))
+        {
+            return false;
+        }
+
+        return recommendation.KeyColumns.Any(col => flagged.Contains(col));
     }
 
     /// <summary>
