@@ -104,6 +104,60 @@ public class DdlRendererTests
         Assert.Equal("dialect", exception.ParamName);
     }
 
+    [Fact]
+    public void RenderCreateIndex_Postgres_MixedCaseTableAndColumn_AreDoubleQuoted()
+    {
+        // Arrange
+        var recommendation = CreateRecommendation("Orders", new() { "CustomerId" });
+
+        // Act
+        var ddl = DdlRenderer.RenderCreateIndex(recommendation, PlanDialect.Postgres);
+
+        // Assert
+        Assert.Contains(" ON \"Orders\" (\"CustomerId\");", ddl);
+    }
+
+    [Fact]
+    public void RenderCreateIndex_Postgres_ReservedWordColumn_IsDoubleQuoted()
+    {
+        // Arrange
+        var recommendation = CreateRecommendation("orders", new() { "user", "customer_id" }, new() { "limit" });
+
+        // Act
+        var ddl = DdlRenderer.RenderCreateIndex(recommendation, PlanDialect.Postgres);
+
+        // Assert
+        Assert.Contains(" ON orders (\"user\", customer_id)", ddl);
+        Assert.Contains(" INCLUDE (\"limit\")", ddl);
+    }
+
+    [Fact]
+    public void RenderCreateIndex_SqlServer_PartiallyBracketedTable_IsNotRewrapped()
+    {
+        // Arrange
+        var recommendation = CreateRecommendation("dbo.[Order Details]", new() { "Order Id" });
+
+        // Act
+        var ddl = DdlRenderer.RenderCreateIndex(recommendation, PlanDialect.SqlServer);
+
+        // Assert
+        Assert.Contains(" ON dbo.[Order Details] ([Order Id])", ddl);
+        Assert.DoesNotContain("[[Order Details]]]", ddl);
+    }
+
+    [Fact]
+    public void RenderCreateIndex_SqlServer_ColumnContainingClosingBracket_EscapesBracket()
+    {
+        // Arrange
+        var recommendation = CreateRecommendation("Orders", new() { "Amount]Total" });
+
+        // Act
+        var ddl = DdlRenderer.RenderCreateIndex(recommendation, PlanDialect.SqlServer);
+
+        // Assert
+        Assert.Contains(" ON Orders ([Amount]]Total])", ddl);
+    }
+
     private static IndexRecommendation CreateRecommendation(
         string table,
         List<string> keyColumns,
